@@ -65,9 +65,22 @@ jobs:
 
           echo "job_name=$JOB_NAME" >> "$GITHUB_OUTPUT"
 
-      - name: Stream prod training job
+      - name: Wait for prod training job
+        timeout-minutes: 60
         run: |
-          az ml job stream --name "${{ steps.train.outputs.job_name }}"
+          JOB_NAME="${{ steps.train.outputs.job_name }}"
+          echo "Waiting for job: $JOB_NAME"
+          while true; do
+            STATUS=$(az ml job show --name "$JOB_NAME" --query status -o tsv)
+            echo "$(date -u +%H:%M:%S) status: $STATUS"
+            case "$STATUS" in
+              Completed) echo "Job completed."; break ;;
+              Failed|Canceled|NotResponding)
+                echo "Job ended with status: $STATUS" >&2
+                exit 1 ;;
+            esac
+            sleep 30
+          done
 
       - name: Download prod training outputs
         id: download
